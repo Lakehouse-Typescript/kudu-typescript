@@ -1,0 +1,10 @@
+{
+  "name": "orders",
+  "primaryKey": ["id"],
+  "columns": [
+    { "name": "id", "type": "int32" },
+    { "name": "city", "type": "string" },
+    { "name": "units", "type": "int32" }
+  ],
+  "splits": [{ "id": 100 }]
+}

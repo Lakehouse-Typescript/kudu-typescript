@@ -1,0 +1,58 @@
+{
+  "name": "kudu-typescript",
+  "version": "0.1.0",
+  "description": "Mutable columnar tables with primary-key writes, MVCC snapshots and Raft replication for Node.js.",
+  "type": "module",
+  "keywords": [
+    "kudu",
+    "typescript",
+    "columnar",
+    "raft",
+    "mvcc",
+    "database"
+  ],
+  "engines": {
+    "node": ">=22.15"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "kudu-ts": "./dist/cli.js",
+    "kudu-typescript": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "GUIDE.md",
+    "FEATURES.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "test:cluster": "npm run build && node --test test/cluster.test.mjs",
+    "test:package": "npm run build && node scripts/package.mjs",
+    "benchmark": "npm run build && node scripts/benchmark.mjs",
+    "example": "npm run build && node examples/orders.mjs",
+    "format": "prettier --write src test examples scripts package.json tsconfig.json",
+    "lint": "prettier --check src test examples scripts package.json tsconfig.json",
+    "prepack": "npm run build",
+    "test:reference": "npm run build && node scripts/reference.mjs"
+  },
+  "devDependencies": {
+    "@types/node": ">=22",
+    "prettier": ">=3",
+    "typescript": ">=5.9"
+  }
+}

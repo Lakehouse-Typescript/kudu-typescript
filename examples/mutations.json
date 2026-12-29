@@ -1,0 +1,5 @@
+[
+  { "type": "upsert", "row": { "id": 101, "city": "Paris", "units": 3 } },
+  { "type": "upsert", "row": { "id": 42, "city": "Oslo", "units": 5 } },
+  { "type": "update", "key": { "id": 42 }, "changes": { "units": 8 } }
+]
