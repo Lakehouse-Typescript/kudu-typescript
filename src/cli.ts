@@ -1,21 +1,32 @@
 #!/usr/bin/env node
+import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { KuduClient } from "./client.js";
 import { decode, encode } from "./protocol.js";
 import { nodeStatus, startKuduServer, type ServerOptions } from "./server.js";
 import { check, KuduError } from "./types.js";
 
-const usage = `Usage
-  kudu-ts server NODE.json
-  kudu-ts status CLIENT.json
-  kudu-ts tables CLIENT.json
-  kudu-ts create CLIENT.json SPEC.json
-  kudu-ts write CLIENT.json TABLE MUTATIONS.json
-  kudu-ts scan CLIENT.json TABLE [OPTIONS.json]
-  kudu-ts snapshot CLIENT.json TABLE
-  kudu-ts compact CLIENT.json TABLE
+const invokedName = process.argv[1]?.split(/[\\/]/).pop();
+const cliName = invokedName === "kudu-typescript" ? invokedName : "kudu-ts";
 
-Use --dir=PATH in place of CLIENT.json to open an embedded database.`;
+const usage = `Usage:
+  ${cliName} server NODE.json
+  ${cliName} status CLIENT.json
+  ${cliName} tables CLIENT.json
+  ${cliName} create CLIENT.json SPEC.json
+  ${cliName} write CLIENT.json TABLE MUTATIONS.json
+  ${cliName} scan CLIENT.json TABLE [OPTIONS.json]
+  ${cliName} snapshot CLIENT.json TABLE
+  ${cliName} compact CLIENT.json TABLE
+
+Options:
+  -h, --help  Show this help
+  --version   Print the package version
+
+Use --dir=PATH for embedded table commands. Status reads a cluster configuration.
+
+Example:
+  ${cliName} tables --dir=./warehouse`;
 function json(path: string) {
   check(!!path, "Expected a JSON file path");
   return decode(readFileSync(path, "utf8"));
@@ -24,10 +35,21 @@ function print(value: unknown) {
   process.stdout.write(encode(value) + "\n");
 }
 async function main([action, path, name, file]: string[]) {
+  if (process.argv.length === 3 && process.argv[2] === "--version") {
+    const { version } = createRequire(import.meta.url)("../package.json") as {
+      version: string;
+    };
+    console.log(version);
+    return;
+  }
   if (!action || action === "--help" || action === "-h") {
     console.log(usage);
     return;
   }
+  check(
+    !action.startsWith("-"),
+    `Unknown option ${action}. Run ${cliName} --help for usage.`,
+  );
   check(path, usage);
   if (action === "server") {
     const options: ServerOptions = json(path);

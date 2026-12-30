@@ -2,7 +2,7 @@
 
 Store changing records in typed columns, update rows by primary key, and read a consistent snapshot while writes continue. Use the same TypeScript client with an embedded database or a cluster of Node.js servers.
 
-[Storage and operations guide](GUIDE.md) · [Feature reference](FEATURES.md) · [Runnable example](examples/orders.mjs)
+Node.js 22.15+ · [Quick start](#quick-start) · [CLI](#command-line) · [Storage and operations guide](https://github.com/Lakehouse-Typescript/kudu-typescript/blob/main/GUIDE.md) · [Feature reference](https://github.com/Lakehouse-Typescript/kudu-typescript/blob/main/FEATURES.md) · [Runnable example](examples/orders.mjs) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs)
 
 ## Quick start
 
@@ -80,6 +80,12 @@ Each tablet elects a leader independently. With three voters, two servers can ke
 This independent engine implements Kudu-style tables and tablet replication in TypeScript. Its data directory, snapshot tokens, and HTTP protocol belong to this package. It uses static voter sets and keeps each replica's working data in memory. Use a private network or an encrypted tunnel for the HTTP endpoints.
 
 The [guide](GUIDE.md) covers atomic write boundaries, retries, history retention, cluster configuration, and recovery. The [feature reference](FEATURES.md) lists supported types and comparison checks against Apache Kudu.
+
+## Command line
+
+After `npm run build`, use `node dist/cli.js --help` for options or `node dist/cli.js --version` to check the version. The installed command is `kudu-ts`.
+
+Run `node dist/cli.js tables --dir=./warehouse` to list tables in an embedded database. For a cluster, put the client JSON path in place of `--dir=./warehouse`.
 
 ## Development
 
