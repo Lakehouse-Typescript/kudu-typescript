@@ -29,10 +29,13 @@ function fixed(data: Buffer, pos: number, c: Column, v: Cell) {
     case "decimal":
     case "int64":
     case "unixtime_micros": {
-      let n = v as bigint;
-      for (let j = 0; j < width(c); j++) {
-        data[pos + j] = Number(n & 255n);
-        n >>= 8n;
+      const n = v as bigint;
+      const size = width(c);
+      if (size === 4) data.writeInt32LE(Number(n), pos);
+      else if (size === 8) data.writeBigInt64LE(n, pos);
+      else {
+        data.writeBigUInt64LE(BigInt.asUintN(64, n), pos);
+        data.writeBigInt64LE(n >> 64n, pos + 8);
       }
       break;
     }
@@ -44,7 +47,8 @@ function fixed(data: Buffer, pos: number, c: Column, v: Cell) {
 function unpack(page: Page, i: number, c: Column): Cell {
   if ((page.nulls[i >>> 3] & (1 << (i & 7))) !== 0) return null;
   const { data, positions, dictionary } = page;
-  const pos = i * width(c);
+  const size = width(c);
+  const pos = i * size;
   switch (c.type) {
     case "string":
     case "varchar":
@@ -65,10 +69,9 @@ function unpack(page: Page, i: number, c: Column): Cell {
     case "decimal":
     case "int64":
     case "unixtime_micros": {
-      let n = 0n;
-      for (let j = width(c) - 1; j >= 0; j--)
-        n = (n << 8n) | BigInt(data[pos + j]);
-      return BigInt.asIntN(width(c) * 8, n);
+      if (size === 4) return BigInt(data.readInt32LE(pos));
+      if (size === 8) return data.readBigInt64LE(pos);
+      return (data.readBigInt64LE(pos + 8) << 64n) | data.readBigUInt64LE(pos);
     }
     default:
       return data.readIntLE(pos, width(c));

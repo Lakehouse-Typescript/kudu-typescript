@@ -95,6 +95,8 @@ for await (const row of readings.rows(options)) console.log(row);
 
 Bounds use complete keys, inclusive below and exclusive above. Scans prune ranges, use equality filters to select hash buckets, seek to the lower bound and test predicates before projecting values. Predicates combine with AND. A cursor holds its original snapshot across pages. The default page size is 256 rows per selected tablet. Use `batchSize` from 1 through 65,536 to tune memory use.
 
+Equality filters on consecutive leading key columns also narrow the scan within each tablet. For the readings table, filtering by `station` seeks to its first sample. Adding an exact `sample` value selects a single key. Explicit bounds and snapshot visibility apply in both cases.
+
 A snapshot contains a table ID and a vector of committed write revisions, one per tablet. Preserve the complete token with `JSON.stringify`. The revisions are local Raft positions. Compare them within the same tablet. A multi-tablet scan takes a snapshot automatically over the relevant ranges.
 
 A snapshot reader collects quorum-confirmed revisions twice. Matching monotonic vectors identify a point shared by all tablets between those rounds. On repeated contention the reader briefly holds new proposals while it performs the same verification. Holds expire after one second or a leadership change. A failed verification retries with a fresh collection. The reader reports `UNAVAILABLE` if it exhausts the retry bound.

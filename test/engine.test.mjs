@@ -140,6 +140,9 @@ test("typed cells round trip through column pages and restart, including nulls a
   const rows = Array.from({ length: 22 }, (_, i) => ({
     ...structuredClone(original),
     n: -128 + i,
+    l: i % 2 ? (1n << 63n) - 1n : original.l,
+    large: i % 2 ? -original.large : original.large,
+    huge: [original.huge, -original.huge, -1n, 0n, (1n << 64n) + 1n][i % 5],
     text: i % 3 ? "a\0é" : null,
     b: i % 2 === 0,
   }));
@@ -368,4 +371,39 @@ test("UTF-8 order, binary suffixes, compound lower bounds and hash merge preserv
     rows.slice(24, 26),
   );
   await assert.rejects(table.get({ k: "a" }), { code: "INVALID_ARGUMENT" });
+  const snapshot = await table.snapshot();
+  await table.delete({ k: "a\0", v: Uint8Array.of(0) });
+  await table.compact();
+  const eq = (column, value) => ({ column, op: "eq", value });
+  for (const k of new Set(rows.map((row) => row.k))) {
+    const predicates = [eq("k", k)];
+    assert.deepEqual(
+      await table.scan({ predicates, snapshot, batchSize: 1 }),
+      rows.filter((row) => row.k === k),
+    );
+    assert.deepEqual(
+      await table.scan({
+        predicates: [eq("v", new Uint8Array()), ...predicates],
+        snapshot,
+      }),
+      rows.filter((row) => row.k === k && row.v.length === 0),
+    );
+  }
+  assert.deepEqual(
+    await table.scan({
+      predicates: [eq("k", "a\0")],
+      lower: { k: "a\0", v: Uint8Array.of(0) },
+      upper: { k: "a\0", v: Uint8Array.of(255) },
+      batchSize: 1,
+    }),
+    [rows[10]],
+  );
+  assert.deepEqual(
+    await table.scan({ predicates: [eq("k", "a"), eq("k", "x")] }),
+    [],
+  );
+  assert.deepEqual(
+    await table.scan({ predicates: [eq("v", Uint8Array.of(255))] }),
+    rows.filter((row) => row.v[0] === 255),
+  );
 });

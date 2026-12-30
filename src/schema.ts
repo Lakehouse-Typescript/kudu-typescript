@@ -137,6 +137,12 @@ export function compare(a: Cell, b: Cell): number {
   return a < b ? -1 : 1;
 }
 
+function equalities(predicates: readonly Predicate[]) {
+  const equal: Row = Object.create(null);
+  for (const p of predicates) if (p.op === "eq") equal[p.column] = p.value;
+  return equal;
+}
+
 export class Schema {
   readonly columns = new Map<string, Column>();
   readonly splits: string[] = [];
@@ -240,14 +246,31 @@ export class Schema {
     for (const name of names) this.column(name);
     return names;
   }
-  private encoded(row: Row, columns: readonly string[]) {
+  private encoded(row: Row, columns: readonly string[], complete = true) {
     return Buffer.concat(
       columns.map((name, i) => {
         const c = this.column(name);
         check(Object.hasOwn(row, name), `Missing key column ${name}`);
-        return encodePart(c, normalize(c, row[name]), i === columns.length - 1);
+        return encodePart(
+          c,
+          normalize(c, row[name]),
+          complete && i === columns.length - 1,
+        );
       }),
     );
+  }
+  /** A partial key retains the separator after its last variable-width column. */
+  scanPrefix(predicates: readonly Predicate[]) {
+    const equal = equalities(predicates);
+    const names = this.spec.primaryKey;
+    let count = 0;
+    while (count < names.length && Object.hasOwn(equal, names[count])) count++;
+    if (count === 0) return;
+    const exact = count === names.length;
+    const key = this.encoded(equal, names.slice(0, count), exact).toString(
+      "hex",
+    );
+    return { key, exact };
   }
   key(row: Row, allowValues = false) {
     check(
@@ -265,8 +288,7 @@ export class Schema {
     );
   }
   select(predicates: readonly Predicate[]) {
-    const equal: Row = Object.create(null);
-    for (const p of predicates) if (p.op === "eq") equal[p.column] = p.value;
+    const equal = equalities(predicates);
     const hash = (this.spec.hash ?? []).map((h) =>
       h.columns.every((k) => Object.hasOwn(equal, k))
         ? this.bucket(equal, h)

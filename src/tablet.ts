@@ -185,7 +185,11 @@ export class Tablet {
       test: this.schema.predicate(p),
       col: this.columns.get(p.column)!,
     }));
-    const lower = q.lower === undefined ? "" : this.schema.key(q.lower);
+    const prefix = q.predicates?.length
+      ? this.schema.scanPrefix(q.predicates)
+      : undefined;
+    const bound = q.lower === undefined ? "" : this.schema.key(q.lower);
+    const lower = prefix && prefix.key > bound ? prefix.key : bound;
     const upper = q.upper === undefined ? undefined : this.schema.key(q.upper);
     const keys = this.sorted();
     const items: ScanPage["items"] = [];
@@ -197,6 +201,11 @@ export class Tablet {
     for (let i = start; i < keys.length; i++) {
       const key = keys[i];
       if (upper !== undefined && key >= upper) break;
+      if (
+        prefix &&
+        (prefix.exact ? key !== prefix.key : !key.startsWith(prefix.key))
+      )
+        break;
       if (!this.live(key, at)) continue;
       const ordinal = this.ordinals.get(key);
       if (!filters.every(({ test, col }) => test(col.read(key, ordinal, at)!)))
