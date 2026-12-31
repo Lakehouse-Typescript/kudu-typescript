@@ -97,6 +97,8 @@ Bounds use complete keys, inclusive below and exclusive above. Scans prune range
 
 Equality filters on consecutive leading key columns and `gt`, `gte`, `lt` or `lte` on the next key column narrow the scan. The client skips tablets outside that range. Each selected tablet seeks to the start of the range and stops at its end. For the readings table, `station = "A"` and `sample >= 100` start at sample 100 for station A. Filtering only by `sample` still checks all stations. Explicit bounds and snapshot visibility apply in both cases.
 
+When `eq` and `in` filters specify every primary key column, the client can route up to 256 combinations directly to their tablets. For example, `station = "A"` and `sample IN (1, 3, 5)` look up three keys. Duplicate keys produce one row, and rows stay in primary key order. Larger combinations and partial keys use the usual range scan. An empty `in` list matches no rows and contacts no tablets.
+
 A snapshot contains a table ID and a vector of committed write revisions, one per tablet. Preserve the complete token with `JSON.stringify`. The revisions are local Raft positions. Compare them within the same tablet. A multi-tablet scan takes a snapshot automatically over the relevant ranges.
 
 A snapshot reader collects quorum-confirmed revisions twice. Matching monotonic vectors identify a point shared by all tablets between those rounds. On repeated contention the reader briefly holds new proposals while it performs the same verification. Holds expire after one second or a leadership change. A failed verification retries with a fresh collection. The reader reports `UNAVAILABLE` if it exhausts the retry bound.

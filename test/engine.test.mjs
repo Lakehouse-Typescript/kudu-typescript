@@ -434,6 +434,127 @@ test("UTF-8 order, binary suffixes, compound lower bounds and hash merge preserv
   );
 });
 
+test("IN scans only require history on tablets with candidate keys", async (t) => {
+  const table = await embedded(t).createTable({
+    ...orders,
+    splits: [{ id: 0 }, { id: 10 }],
+  });
+  await table.insert({ id: -1 });
+  await table.insert({ id: 10 });
+  const snapshot = await table.snapshot();
+  await table.insert({ id: 5 });
+  await table.compact({ before: await table.snapshot() });
+  const scan = (values, options) =>
+    table.scan({
+      columns: ["id"],
+      predicates: [{ column: "id", op: "in", values }],
+      snapshot,
+      batchSize: 1,
+      ...options,
+    });
+  assert.deepEqual(await scan([10, -1, 10]), [{ id: -1 }, { id: 10 }]);
+  assert.deepEqual(await scan([5, 10], { lower: { id: 10 } }), [{ id: 10 }]);
+  assert.deepEqual(await scan([]), []);
+  await assert.rejects(scan([5]), { code: "SNAPSHOT_TOO_OLD" });
+  await assert.rejects(scan([], { upper: {} }), { code: "INVALID_ARGUMENT" });
+  await assert.rejects(scan([null]), { code: "INVALID_ARGUMENT" });
+  await assert.rejects(scan(Array(1)), { code: "INVALID_ARGUMENT" });
+  for (const predicates of [[null], Array(1)]) {
+    await assert.rejects(table.scan({ predicates }), {
+      code: "INVALID_ARGUMENT",
+    });
+  }
+});
+
+test("compound IN scans deduplicate typed keys and retain predicates across pages", async (t) => {
+  const table = await embedded(t).createTable({
+    name: "samples",
+    primaryKey: ["site", "seq"],
+    columns: [
+      { name: "site", type: "binary" },
+      { name: "seq", type: "int64" },
+      { name: "label", type: "string" },
+    ],
+    hash: [{ columns: ["site", "seq"], buckets: 2 }],
+  });
+  const a = Uint8Array.of(0);
+  const b = Uint8Array.of(0, 1);
+  const rows = [a, b].flatMap((site) =>
+    [1n, 2n, 3n].map((seq) => ({ site, seq, label: `${site.length}/${seq}` })),
+  );
+  await table.writeMany(rows.map((row) => ({ type: "insert", row })));
+  const snapshot = await table.snapshot();
+  await table.delete({ site: a, seq: 2n });
+  await table.compact();
+  const predicates = [
+    { column: "seq", op: "in", values: [3n, 1, 2, 1n, 4] },
+    { column: "site", op: "in", values: [b, a, Uint8Array.of(0)] },
+    { column: "label", op: "ne", value: "2/2" },
+  ];
+  const options = { predicates, columns: ["label"], batchSize: 1 };
+  assert.deepEqual(await table.scan({ ...options, snapshot, limit: 4 }), [
+    { label: "1/1" },
+    { label: "1/2" },
+    { label: "1/3" },
+    { label: "2/1" },
+  ]);
+  assert.deepEqual(
+    await table.scan({
+      ...options,
+      predicates: [...predicates, { column: "site", op: "eq", value: a }],
+      upper: { site: a, seq: 3n },
+    }),
+    [{ label: "1/1" }],
+  );
+  assert.deepEqual(
+    await table.scan({
+      ...options,
+      predicates: [
+        ...predicates,
+        { column: "seq", op: "in", values: [4, 3] },
+        { column: "seq", op: "lt", value: 4 },
+      ],
+    }),
+    [{ label: "1/3" }, { label: "2/3" }],
+  );
+  // Neither a partial key nor a large product can be expanded into a short
+  // list of point lookups. Both must still find every matching row.
+  const seq = {
+    column: "seq",
+    op: "in",
+    values: Array.from({ length: 129 }, (_, i) => i + 1),
+  };
+  for (const filters of [[seq], [seq, predicates[1]]]) {
+    assert.deepEqual(
+      await table.scan({ predicates: filters, snapshot, batchSize: 1 }),
+      rows,
+    );
+  }
+});
+
+test("oversized predicate keys cannot match but explicit bounds must be valid keys", async (t) => {
+  const table = await embedded(t).createTable({
+    name: "strings",
+    primaryKey: ["id"],
+    columns: [{ name: "id", type: "string" }],
+  });
+  const id = "x".repeat(16385);
+  await table.insert({ id: "ok" });
+  assert.deepEqual(
+    await table.scan({ predicates: [{ column: "id", op: "eq", value: id }] }),
+    [],
+  );
+  assert.deepEqual(
+    await table.scan({
+      predicates: [{ column: "id", op: "in", values: [id, "ok"] }],
+    }),
+    [{ id: "ok" }],
+  );
+  await assert.rejects(table.scan({ lower: { id } }), {
+    code: "INVALID_ARGUMENT",
+  });
+});
+
 test("key ranges intersect explicit bounds and stop at signed integer limits", async (t) => {
   const table = await embedded(t).createTable({
     name: "limits",

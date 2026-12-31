@@ -327,7 +327,10 @@ export class Schema {
       count++;
     }
     if (count === names.length) {
-      const key = this.key(equal, true);
+      const key = this.candidateKey(equal);
+      if (key === undefined) {
+        return { lo: "", hi: "", equal };
+      }
       raise(key);
       cap(key + "00");
       return { lo, hi, equal };
@@ -371,9 +374,14 @@ export class Schema {
         (allowValues || Object.keys(row).every((n) => this.keys.has(n))),
       "Expected only primary key columns",
     );
+    const key = this.candidateKey(row);
+    check(key !== undefined, "Primary key exceeds 16384 bytes");
+    return key;
+  }
+  // Valid predicate operands can combine into a key too long to store.
+  candidateKey(row: Row) {
     const bytes = this.encoded(row, this.spec.primaryKey);
-    check(bytes.length <= 16384, "Primary key exceeds 16384 bytes");
-    return bytes.toString("hex");
+    return bytes.length <= 16384 ? bytes.toString("hex") : undefined;
   }
   private bucket(row: Row, h: HashPartition) {
     return Number(
@@ -455,7 +463,7 @@ export class Schema {
     };
     if (p.op === "in") {
       check(Array.isArray(p.values), "Expected predicate values");
-      const values = p.values.map(operand).sort(compare);
+      const values = Array.from(p.values, operand).sort(compare);
       return (v) =>
         v !== null &&
         compare(

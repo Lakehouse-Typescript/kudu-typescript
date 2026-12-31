@@ -1,5 +1,5 @@
 import { VersionedColumn, type Page } from "./column.js";
-import { Schema, normalize } from "./schema.js";
+import { type Schema, normalize } from "./schema.js";
 import {
   check,
   lowerBound,
@@ -26,6 +26,8 @@ export interface ScanRequest {
   at: number;
   columns?: readonly string[];
   predicates?: readonly Predicate[];
+  /** Sorted candidate keys for this tablet. The original filters still apply. */
+  pointKeys?: readonly string[];
   size: number;
 }
 export interface ScanPage {
@@ -180,13 +182,22 @@ export class Tablet {
       q.predicates === undefined || Array.isArray(q.predicates),
       "Expected an array of predicates",
     );
+    check(
+      q.pointKeys === undefined ||
+        (Array.isArray(q.pointKeys) &&
+          q.pointKeys.every(
+            (key, i, keys) =>
+              typeof key === "string" && (i === 0 || keys[i - 1] < key),
+          )),
+      "Expected sorted, distinct scan keys",
+    );
     const projection = this.schema.projection(q.columns);
-    const filters = (q.predicates ?? []).map((p) => ({
+    const filters = Array.from(q.predicates ?? [], (p) => ({
       test: this.schema.predicate(p),
       col: this.columns.get(p.column)!,
     }));
     const { lo, hi } = this.schema.scanBounds(q);
-    const keys = this.sorted();
+    const keys = q.pointKeys ?? this.sorted();
     const items: ScanPage["items"] = [];
     const start = lowerBound(
       keys,

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CATALOG, validateId, type Request, type Route } from "./protocol.js";
 import { Replica } from "./replica.js";
+import { planScan } from "./scan.js";
 import { Schema } from "./schema.js";
 import { Remote } from "./transport.js";
 import type { ScanPage } from "./tablet.js";
@@ -280,12 +281,7 @@ export class KuduTable {
       "Invalid scan limit or batch size",
     );
     this.schema.projection(columns);
-    check(
-      predicates === undefined || Array.isArray(predicates),
-      "Expected an array of predicates",
-    );
-    for (const p of predicates ?? []) this.schema.predicate(p);
-    const { lo, hi, equal } = this.schema.scanBounds({
+    const { lo, hi, equal, points } = planScan(this.schema, {
       lower,
       upper,
       predicates,
@@ -293,13 +289,16 @@ export class KuduTable {
     if (!limit || (hi !== undefined && lo >= hi)) return;
     const { splits } = this.schema;
     const selected = this.schema.select(equal);
-    const indices = this.metadata.tablets.flatMap((tablet, i) => {
-      if (!selected(tablet)) return [];
-      const { range } = tablet;
-      if (range < splits.length && splits[range] <= lo) return [];
-      if (hi !== undefined && range > 0 && splits[range - 1] >= hi) return [];
-      return [i];
-    });
+    const indices = points
+      ? [...points.keys()]
+      : this.metadata.tablets.flatMap((tablet, i) => {
+          if (!selected(tablet)) return [];
+          const { range } = tablet;
+          if (range < splits.length && splits[range] <= lo) return [];
+          if (hi !== undefined && range > 0 && splits[range - 1] >= hi)
+            return [];
+          return [i];
+        });
     const revisions = snapshot
       ? indices.map((i) => snapshot.revisions[i])
       : await this.cut(indices);
@@ -312,6 +311,7 @@ export class KuduTable {
           upper,
           columns,
           predicates,
+          pointKeys: points?.get(indices[index]),
           size: Math.min(limit, batchSize),
           after,
         },

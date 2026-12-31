@@ -132,7 +132,16 @@ export class Remote implements Route {
     voters: readonly string[],
     request: Request,
   ): Promise<Response> {
-    const payload = encode({ group, request });
+    let payload = encode({ group, request });
+    // Drop optional lookup hints if they would make a valid scan too large.
+    if (
+      request.kind === "scan" &&
+      request.scan.pointKeys &&
+      Buffer.byteLength(payload) > CLIENT_LIMIT
+    ) {
+      const scan = { ...request.scan, pointKeys: undefined };
+      payload = encode({ group, request: { kind: "scan", scan } });
+    }
     check(Buffer.byteLength(payload) <= CLIENT_LIMIT, "Request exceeds 32 MiB");
     const deadline = performance.now() + (this.options.timeoutMs ?? 10000);
     let last = "No leader";

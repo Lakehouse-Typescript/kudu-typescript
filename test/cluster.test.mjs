@@ -260,6 +260,21 @@ test(
     });
     await readings.insert(first);
     await stop(a.voters[0]);
+    // Both the negative range and one of the hash buckets are offline.
+    assert.deepEqual(
+      await table.scan({
+        predicates: [{ column: "id", op: "in", values: [20, 10, 10] }],
+        columns: ["id"],
+      }),
+      [{ id: 10 }],
+    );
+    assert.deepEqual(
+      await hashed.scan({
+        predicates: [{ column: "id", op: "in", values: [id] }],
+        columns: ["id"],
+      }),
+      [{ id }],
+    );
     assert.deepEqual(
       await hashed.scan({
         predicates: [{ column: "id", op: "eq", value: id }],
