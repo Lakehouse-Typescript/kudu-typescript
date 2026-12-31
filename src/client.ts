@@ -285,13 +285,16 @@ export class KuduTable {
       "Expected an array of predicates",
     );
     for (const p of predicates ?? []) this.schema.predicate(p);
-    const lo = lower === undefined ? "" : this.schema.key(lower);
-    const hi = upper === undefined ? undefined : this.schema.key(upper);
+    const { lo, hi, equal } = this.schema.scanBounds({
+      lower,
+      upper,
+      predicates,
+    });
     if (!limit || (hi !== undefined && lo >= hi)) return;
     const { splits } = this.schema;
-    const selected = this.schema.select(predicates ?? []);
+    const selected = this.schema.select(equal);
     const indices = this.metadata.tablets.flatMap((tablet, i) => {
-      if (!selected(tablet, i)) return [];
+      if (!selected(tablet)) return [];
       const { range } = tablet;
       if (range < splits.length && splits[range] <= lo) return [];
       if (hi !== undefined && range > 0 && splits[range - 1] >= hi) return [];

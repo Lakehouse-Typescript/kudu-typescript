@@ -247,6 +247,18 @@ test(
     let id = 1;
     while (hashed.tabletFor({ id }).voters[0] === a.voters[0]) id++;
     await hashed.insert({ id });
+    const first = { station: "A\0", sample: -128 };
+    const readings = await client.createTable({
+      name: "readings",
+      columns: [
+        { name: "station", type: "string" },
+        { name: "sample", type: "int8" },
+      ],
+      primaryKey: ["station", "sample"],
+      splits: [first],
+      replicationFactor: 1,
+    });
+    await readings.insert(first);
     await stop(a.voters[0]);
     assert.deepEqual(
       await hashed.scan({
@@ -263,6 +275,31 @@ test(
       }),
       [{ id: 10 }],
     );
+    // The negative range is offline. Equivalent predicates must not need it.
+    for (const [left, low, right, high] of [
+      ["gte", 0, "lt", 20],
+      ["gt", -1, "lte", 19],
+    ]) {
+      assert.deepEqual(
+        await table.scan({
+          predicates: [
+            { column: "id", op: left, value: low },
+            { column: "id", op: right, value: high },
+          ],
+          columns: ["id"],
+        }),
+        [{ id: 10 }],
+      );
+    }
+    for (const [op, value] of [
+      ["eq", "A\0"],
+      ["gt", "A"],
+    ]) {
+      assert.deepEqual(
+        await readings.scan({ predicates: [{ column: "station", op, value }] }),
+        [first],
+      );
+    }
     await start(a.voters[0]);
     assert.deepEqual(await table.scan({ columns: ["id"] }), [
       { id: -1 },

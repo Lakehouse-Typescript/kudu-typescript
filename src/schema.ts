@@ -6,11 +6,13 @@ import type {
   Mutation,
   Predicate,
   Row,
+  ScanOptions,
   TableInfo,
   TableSpec,
   TabletInfo,
 } from "./types.js";
 
+const MIN_DATE = -719162;
 const widths = {
   int8: 1,
   int16: 2,
@@ -80,7 +82,7 @@ export function normalize(c: Column, v: Cell): Cell {
       if (typeof v === "bigint" && BigInt.asIntN(64, v) === v) return v;
       break;
     case "date":
-      if (natural(v, -719162, 2932896)) return v || 0;
+      if (natural(v, MIN_DATE, 2932896)) return v || 0;
       break;
     default: {
       const limit = 2 ** (8 * width(c) - 1);
@@ -141,6 +143,30 @@ function equalities(predicates: readonly Predicate[]) {
   const equal: Row = Object.create(null);
   for (const p of predicates) if (p.op === "eq") equal[p.column] = p.value;
   return equal;
+}
+
+// Carry across ff bytes, keeping the width so e.g. int32 > -1 starts at 0.
+// An all-ff prefix has no finite upper bound.
+function prefixEnd(prefix: Buffer) {
+  const end = Buffer.from(prefix);
+  for (let i = end.length - 1; i >= 0; i--) {
+    end[i]++;
+    if (end[i] !== 0) {
+      return end.toString("hex");
+    }
+  }
+}
+
+// The next string or binary value appends a zero byte. It is escaped before
+// another key component, and stored literally for the final component.
+function afterPart(column: Column, part: Buffer, last: boolean) {
+  if (width(column)) {
+    return prefixEnd(part);
+  }
+  if (last) {
+    return part.toString("hex") + "00";
+  }
+  return part.toString("hex", 0, part.length - 2) + "00010000";
 }
 
 export class Schema {
@@ -259,18 +285,85 @@ export class Schema {
       }),
     );
   }
-  /** A partial key retains the separator after its last variable-width column. */
-  scanPrefix(predicates: readonly Predicate[]) {
+  // Complete a partial lower bound so a split at its first possible key
+  // excludes the tablet immediately to its left.
+  private minimumSuffix(start: number) {
+    const names = this.spec.primaryKey;
+    let suffix = "";
+    for (let i = start; i < names.length; i++) {
+      const c = this.column(names[i]);
+      if (c.type === "date" || c.type === "decimal") {
+        const min =
+          c.type === "date" ? MIN_DATE : 1n - 10n ** BigInt(c.precision!);
+        suffix += encodePart(c, min, false).toString("hex");
+      } else {
+        // Biased integer minima and empty variable-sized components are zero-filled.
+        suffix += "00".repeat(width(c) || (i === names.length - 1 ? 0 : 2));
+      }
+    }
+    return suffix;
+  }
+  /** Intersect explicit bounds with the contiguous part of the key predicates. */
+  scanBounds({ lower, upper, predicates = [] }: ScanOptions) {
+    let lo = lower === undefined ? "" : this.key(lower);
+    let hi = upper === undefined ? undefined : this.key(upper);
+    const raise = (key: string) => {
+      if (key > lo) {
+        lo = key;
+      }
+    };
+    const cap = (key?: string) => {
+      if (key !== undefined && (hi === undefined || key < hi)) {
+        hi = key;
+      }
+    };
     const equal = equalities(predicates);
+    if (!predicates.length) {
+      return { lo, hi, equal };
+    }
     const names = this.spec.primaryKey;
     let count = 0;
-    while (count < names.length && Object.hasOwn(equal, names[count])) count++;
-    if (count === 0) return;
-    const exact = count === names.length;
-    const key = this.encoded(equal, names.slice(0, count), exact).toString(
-      "hex",
-    );
-    return { key, exact };
+    while (count < names.length && Object.hasOwn(equal, names[count])) {
+      count++;
+    }
+    if (count === names.length) {
+      const key = this.key(equal, true);
+      raise(key);
+      cap(key + "00");
+      return { lo, hi, equal };
+    }
+    const bytes = this.encoded(equal, names.slice(0, count), false);
+    const prefix = bytes.toString("hex");
+    if (count) {
+      raise(prefix + this.minimumSuffix(count));
+      cap(prefixEnd(bytes));
+    }
+    const column = this.column(names[count]);
+    const last = count === names.length - 1;
+    for (const p of predicates) {
+      if (
+        p.column !== column.name ||
+        (p.op !== "gt" && p.op !== "gte" && p.op !== "lt" && p.op !== "lte")
+      ) {
+        continue;
+      }
+      const part = encodePart(column, normalize(column, p.value), last);
+      const edge =
+        p.op === "gt" || p.op === "lte"
+          ? afterPart(column, part, last)
+          : part.toString("hex");
+      if (edge === undefined) {
+        // Above the largest value is empty. At most that value adds no bound.
+        if (p.op === "gt") {
+          return { lo: "", hi: "", equal };
+        }
+      } else if (p.op === "gt" || p.op === "gte") {
+        raise(prefix + edge + this.minimumSuffix(count + 1));
+      } else {
+        cap(prefix + edge);
+      }
+    }
+    return { lo, hi, equal };
   }
   key(row: Row, allowValues = false) {
     check(
@@ -287,22 +380,16 @@ export class Schema {
       hash64(this.encoded(row, h.columns), h.seed ?? 0) % BigInt(h.buckets),
     );
   }
-  select(predicates: readonly Predicate[]) {
-    const equal = equalities(predicates);
+  select(equal: Row) {
     const hash = (this.spec.hash ?? []).map((h) =>
       h.columns.every((k) => Object.hasOwn(equal, k))
         ? this.bucket(equal, h)
         : undefined,
     );
-    const exact = this.spec.primaryKey.every((k) => Object.hasOwn(equal, k))
-      ? this.route(equal, this.key(equal, true))
-      : undefined;
-    return (tablet: TabletInfo, index: number) =>
-      exact === undefined
-        ? hash.every(
-            (bucket, i) => bucket === undefined || tablet.buckets[i] === bucket,
-          )
-        : index === exact;
+    return (tablet: TabletInfo) =>
+      hash.every(
+        (bucket, i) => bucket === undefined || tablet.buckets[i] === bucket,
+      );
   }
   route(row: Row, key = this.key(row, true)) {
     let bucket = 0;

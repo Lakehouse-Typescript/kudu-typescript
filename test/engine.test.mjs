@@ -406,4 +406,75 @@ test("UTF-8 order, binary suffixes, compound lower bounds and hash merge preserv
     await table.scan({ predicates: [eq("v", Uint8Array.of(255))] }),
     rows.filter((row) => row.v[0] === 255),
   );
+  // An empty final component immediately precedes a literal zero byte.
+  assert.deepEqual(
+    await table.scan({
+      snapshot,
+      batchSize: 1,
+      predicates: [
+        { column: "v", op: "gt", value: new Uint8Array() },
+        eq("k", "a\0"),
+        { column: "v", op: "lte", value: Uint8Array.of(0) },
+      ],
+    }),
+    [rows[9]],
+  );
+  assert.deepEqual(
+    await table.scan({
+      snapshot,
+      lower: { k: "a", v: Uint8Array.of(1, 0) },
+      upper: { k: "x", v: new Uint8Array() },
+      predicates: [
+        { column: "k", op: "gt", value: "a" },
+        { column: "k", op: "lte", value: "a\0" },
+      ],
+      batchSize: 1,
+    }),
+    rows.slice(8, 12),
+  );
+});
+
+test("key ranges intersect explicit bounds and stop at signed integer limits", async (t) => {
+  const table = await embedded(t).createTable({
+    name: "limits",
+    columns: [{ name: "id", type: "int8" }],
+    primaryKey: ["id"],
+    splits: [{ id: 0 }, { id: 127 }],
+  });
+  const rows = [-128, -1, 0, 1, 126, 127].map((id) => ({ id }));
+  await table.writeMany(rows.map((row) => ({ type: "insert", row })));
+  const scan = (conditions, bounds) =>
+    table.scan({
+      batchSize: 1,
+      predicates: conditions.map(([op, value]) => ({
+        column: "id",
+        op,
+        value,
+      })),
+      ...bounds,
+    });
+  assert.deepEqual(await scan([["gt", 127]]), []);
+  assert.deepEqual(await scan([["lte", 127]]), rows);
+  assert.deepEqual(await scan([["lt", -128]]), []);
+  assert.deepEqual(
+    await scan([
+      ["gte", 0],
+      ["lt", 0],
+    ]),
+    [],
+  );
+  assert.deepEqual(
+    await scan(
+      [
+        ["gt", -1],
+        ["gte", -128],
+        ["lt", 127],
+      ],
+      {
+        lower: { id: 1 },
+        upper: { id: 126 },
+      },
+    ),
+    [{ id: 1 }],
+  );
 });

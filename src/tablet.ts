@@ -185,27 +185,17 @@ export class Tablet {
       test: this.schema.predicate(p),
       col: this.columns.get(p.column)!,
     }));
-    const prefix = q.predicates?.length
-      ? this.schema.scanPrefix(q.predicates)
-      : undefined;
-    const bound = q.lower === undefined ? "" : this.schema.key(q.lower);
-    const lower = prefix && prefix.key > bound ? prefix.key : bound;
-    const upper = q.upper === undefined ? undefined : this.schema.key(q.upper);
+    const { lo, hi } = this.schema.scanBounds(q);
     const keys = this.sorted();
     const items: ScanPage["items"] = [];
     const start = lowerBound(
       keys,
-      (key) => key < lower || (q.after !== undefined && key <= q.after),
+      (key) => key < lo || (q.after !== undefined && key <= q.after),
     );
     let bytes = 0;
     for (let i = start; i < keys.length; i++) {
       const key = keys[i];
-      if (upper !== undefined && key >= upper) break;
-      if (
-        prefix &&
-        (prefix.exact ? key !== prefix.key : !key.startsWith(prefix.key))
-      )
-        break;
+      if (hi !== undefined && key >= hi) break;
       if (!this.live(key, at)) continue;
       const ordinal = this.ordinals.get(key);
       if (!filters.every(({ test, col }) => test(col.read(key, ordinal, at)!)))

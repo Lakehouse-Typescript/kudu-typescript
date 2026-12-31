@@ -95,7 +95,7 @@ for await (const row of readings.rows(options)) console.log(row);
 
 Bounds use complete keys, inclusive below and exclusive above. Scans prune ranges, use equality filters to select hash buckets, seek to the lower bound and test predicates before projecting values. Predicates combine with AND. A cursor holds its original snapshot across pages. The default page size is 256 rows per selected tablet. Use `batchSize` from 1 through 65,536 to tune memory use.
 
-Equality filters on consecutive leading key columns also narrow the scan within each tablet. For the readings table, filtering by `station` seeks to its first sample. Adding an exact `sample` value selects a single key. Explicit bounds and snapshot visibility apply in both cases.
+Equality filters on consecutive leading key columns and `gt`, `gte`, `lt` or `lte` on the next key column narrow the scan. The client skips tablets outside that range. Each selected tablet seeks to the start of the range and stops at its end. For the readings table, `station = "A"` and `sample >= 100` start at sample 100 for station A. Filtering only by `sample` still checks all stations. Explicit bounds and snapshot visibility apply in both cases.
 
 A snapshot contains a table ID and a vector of committed write revisions, one per tablet. Preserve the complete token with `JSON.stringify`. The revisions are local Raft positions. Compare them within the same tablet. A multi-tablet scan takes a snapshot automatically over the relevant ranges.
 
