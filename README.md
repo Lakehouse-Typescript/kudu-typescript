@@ -10,7 +10,7 @@ Use Node.js 22.15 or later. Disk storage uses a local Linux filesystem and `floc
 
 ```sh
 npm ci
-npm run example
+npm run demo
 ```
 
 The example writes two orders in separate tablets, captures a snapshot, changes one order and deletes the other. It compacts and reopens the database before reading both views.
@@ -89,7 +89,18 @@ Run `node dist/cli.js tables --dir=./warehouse` to list tables in an embedded da
 
 ## Install from source
 
-From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `kudu-ts` CLI.
+### Run the local CLI
+
+After `npm install` and `npm run build` in the repository root, use these commands to see the options and version for `kudu-ts`.
+
+```sh
+npm run --silent cli -- --help
+npm run --silent cli -- --version
+```
+
+### Test the npm archive
+
+Pack the checkout and install the archive in a temporary project. The final command prints the version of `kudu-ts` from that project.
 
 ```sh
 npm install

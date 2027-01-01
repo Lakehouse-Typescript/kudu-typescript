@@ -1,5 +1,9 @@
 # Storage and operations guide
 
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Features](FEATURES.md)
+
+[Choose a database](#choose-a-database) · [Plan the tablets](#plan-the-tablets) · [Write and retry](#write-and-retry) · [Read a snapshot](#read-a-snapshot) · [Manage column pages and history](#manage-column-pages-and-history) · [Operate the cluster](#operate-the-cluster) · [CLI data](#cli-data)
+
 ## Choose a database
 
 `KuduClient.open()` creates an in-memory database. `KuduClient.open({ directory })` retains the catalog and each tablet on disk. One process holds an advisory directory lock. Call `close()` to release it. A process exit also releases the lock.

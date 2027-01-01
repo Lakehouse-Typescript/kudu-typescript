@@ -1,5 +1,7 @@
 # Feature reference
 
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Guide](GUIDE.md)
+
 ## Data model
 
 Each table declares one or more immutable primary-key columns. Keys use the order in `primaryKey`, including compound keys. Non-key columns are required by default. Declare `nullable: true` or a typed `default` to fill an omitted value on insert.

@@ -21,7 +21,7 @@ const usage = `Usage:
 
 Options:
   -h, --help  Show this help
-  --version   Print the package version
+  --version   Print the installed version
 
 Use --dir=PATH for embedded table commands. Status reads a cluster configuration.
 
