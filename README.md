@@ -2,7 +2,7 @@
 
 Store changing records in typed columns, update rows by primary key, and read a consistent snapshot while writes continue. Use the same TypeScript client with an embedded database or a cluster of Node.js servers.
 
-Node.js 22.15+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [CLI](#command-line) · [Storage and operations guide](https://github.com/Lakehouse-Typescript/kudu-typescript/blob/main/GUIDE.md) · [Feature reference](https://github.com/Lakehouse-Typescript/kudu-typescript/blob/main/FEATURES.md) · [Runnable example](examples/orders.mjs) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs)
+Node.js 22.15+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [CLI](#command-line) · [Storage and operations guide](https://github.com/Lakehouse-Typescript/kudu-typescript/blob/main/GUIDE.md) · [Feature reference](https://github.com/Lakehouse-Typescript/kudu-typescript/blob/main/FEATURES.md) · [Runnable example](examples/orders.mjs) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
