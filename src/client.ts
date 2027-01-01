@@ -22,6 +22,10 @@ import {
   type WriteResult,
 } from "./types.js";
 
+export interface CompactOptions {
+  before?: Snapshot;
+}
+
 export interface OpenOptions {
   directory?: string;
   checkpointEntries?: number;
@@ -357,7 +361,7 @@ export class KuduTable {
     );
   }
   /** Build packed column pages. Supply a snapshot to discard older history. */
-  async compact(options: { before?: Snapshot } = {}): Promise<TabletStats[]> {
+  async compact(options: CompactOptions = {}): Promise<TabletStats[]> {
     this.validate(options.before);
     if (options.before) {
       const revisions = [...options.before.revisions];

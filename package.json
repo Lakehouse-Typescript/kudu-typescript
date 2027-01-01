@@ -2,6 +2,14 @@
   "name": "kudu-typescript",
   "version": "0.1.0",
   "description": "Mutable columnar tables with primary-key writes, MVCC snapshots and Raft replication for Node.js.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lakehouse-Typescript/kudu-typescript.git"
+  },
+  "homepage": "https://github.com/Lakehouse-Typescript/kudu-typescript#readme",
+  "bugs": {
+    "url": "https://github.com/Lakehouse-Typescript/kudu-typescript/issues"
+  },
   "type": "module",
   "keywords": [
     "kudu",

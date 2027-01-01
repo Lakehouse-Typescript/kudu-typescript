@@ -3,6 +3,7 @@ export {
   KuduTable,
   type OpenOptions,
   type BatchResult,
+  type CompactOptions,
 } from "./client.js";
 export type { ConnectOptions } from "./types.js";
 export { KuduError } from "./types.js";
