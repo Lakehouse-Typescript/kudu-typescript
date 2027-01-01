@@ -97,7 +97,7 @@ Bounds use complete keys, inclusive below and exclusive above. Scans prune range
 
 Equality filters on consecutive leading key columns and `gt`, `gte`, `lt` or `lte` on the next key column narrow the scan. The client skips tablets outside that range. Each selected tablet seeks to the start of the range and stops at its end. For the readings table, `station = "A"` and `sample >= 100` start at sample 100 for station A. Filtering only by `sample` still checks all stations. Explicit bounds and snapshot visibility apply in both cases.
 
-When `eq` and `in` filters specify every primary key column, the client can route up to 256 combinations directly to their tablets. For example, `station = "A"` and `sample IN (1, 3, 5)` look up three keys. Duplicate keys produce one row, and rows stay in primary key order. Larger combinations and partial keys use the usual range scan. An empty `in` list matches no rows and contacts no tablets.
+When `eq` and `in` filters specify every primary key column, the client can route up to 256 combinations directly to their tablets. For example, `station = "A"` and `sample IN (1, 3, 5)` look up three keys. Duplicate keys produce one row, and rows stay in primary key order. Larger combinations and partial keys use the usual range scan. An empty `in` list returns an empty result locally and skips all tablet requests.
 
 A snapshot contains a table ID and a vector of committed write revisions, one per tablet. Preserve the complete token with `JSON.stringify`. The revisions are local Raft positions. Compare them within the same tablet. A multi-tablet scan takes a snapshot automatically over the relevant ranges.
 
@@ -125,7 +125,7 @@ Start a node with `node dist/cli.js server NODE.json` or `await startKuduServer(
 | `timeoutMs` | 10,000 | Client routing deadline per group call |
 | `checkpointEntries` | 2,048 | Local log entries between checkpoints |
 
-Use `node dist/cli.js status CLIENT.json` to compare each group's term, leader, commit index, applied index and checkpoint position across voters. A majority is required for latest reads and writes. The catalog is also replicated. Each leader commits an entry in its term and checks a fresh majority for reads. A minority reports an unavailable operation until a majority is reachable.
+Use `node dist/cli.js status CLIENT.json` to compare each group's term, leader, commit index, applied index and checkpoint position across voters. A majority is required for latest reads and writes. The catalog is also replicated. Each leader commits an entry in its term and checks a fresh majority for reads. A minority reports a temporary service outage until a majority is reachable.
 
 Each voter persists terms, votes, entries and commit advances in checksummed frames. Recovery replays the committed prefix. A partial final frame is truncated, and checksum damage raises `CORRUPTION`. A checkpoint atomically replaces the journal after syncing the new generation. A lagging follower can receive a checkpoint in 1 MiB chunks, verify the completed image and resume log replication.
 

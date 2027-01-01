@@ -103,7 +103,7 @@ npm --prefix "$app" install "$app"/*.tgz
 
 | Command | What it runs |
 | --- | --- |
-| `npm test` | Build, engine tests, failure and recovery cases, multi-process cluster |
+| `npm test` | Build, engine tests, recovery after interruptions, multi-process cluster |
 | `npm run test:cluster` | Three independent server processes with failover and cold starts |
 | `npm run test:package` | Offline installation, TypeScript consumer, CLI and examples |
 | `npm run test:reference` | Key and partition comparison with the Apache Kudu Java client |
