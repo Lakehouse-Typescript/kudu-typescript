@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { serialize, deserialize } from "node:v8";
+import { majority } from "../dist/quorum.js";
 import { Raft } from "../dist/raft.js";
 import { Directory } from "../dist/journal.js";
 import { directory, eventually } from "./helpers.mjs";
+
+test("quorum resolves when the available votes already decide it", async () => {
+  assert.equal(await majority([], 0), true);
+  assert.equal(await majority([], 1), false);
+  assert.equal(await majority([new Promise(() => {})], 2), false);
+  assert.equal(await majority([Promise.resolve(true), Promise.reject(new Error("offline"))], 1), true);
+});
 
 class History {
   entries = [];

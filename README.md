@@ -1,4 +1,4 @@
-# Kudu TypeScript
+# Kudu TypeScript - Update columnar tables by key and read snapshots
 
 Store changing records in typed columns, update rows by primary key, and read a consistent snapshot while writes continue. Use the same TypeScript client with an embedded database or a cluster of Node.js servers.
 

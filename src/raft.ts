@@ -8,6 +8,7 @@ import {
   type Entry,
 } from "./journal.js";
 import { check, KuduError, natural } from "./types.js";
+import { majority } from "./quorum.js";
 
 export interface StateMachine<T, R> {
   apply(command: T, index: number): R;
@@ -55,20 +56,6 @@ export interface Timing {
   electionMs: number;
   heartbeatMs: number;
   checkpointEntries: number;
-}
-
-function majority(calls: Promise<boolean>[], needed: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    let possible = calls.length;
-    if (needed === 0) resolve(true);
-    for (const call of calls)
-      void call
-        .catch(() => false)
-        .then((ok) => {
-          if (ok && --needed === 0) resolve(true);
-          if (--possible < needed) resolve(false);
-        });
-  });
 }
 
 /** A fixed-membership Raft group. All local state changes run synchronously between RPCs. */
